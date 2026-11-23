@@ -1,0 +1,36 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{graphicx,booktabs,amsmath,amssymb,cite,hyperref}
+\begin{document}
+\title{CBAM-Enhanced Multi-Scale Lightweight Network for Pneumonia Detection from Chest X-rays}
+\author{\IEEEauthorblockN{Your Name}\IEEEauthorblockA{Your Institute}}
+\maketitle
+\begin{abstract}
+One paragraph: problem, method, main numbers (accuracy/F1/AUC with 95\% CI), cross-dataset result, parameters.
+\end{abstract}
+
+\section{Introduction}      % motivation, gap in the baseline paper, contributions (3 bullets)
+\section{Related Work}      % baseline paper (cite it), CBAM, focal loss, lightweight CNNs
+\section{Dataset and Protocol} % Kermany: 5,863 images, splits, patient-level split, external datasets
+\section{Proposed Method}
+\subsection{Backbone}       % EfficientNet-B0 / MobileNetV3, ImageNet pre-training
+\subsection{CBAM}
+\begin{equation}
+F' = M_c(F)\otimes F,\qquad F'' = M_s(F')\otimes F'
+\end{equation}
+\subsection{Multi-scale fusion} % stride-16 and stride-32 features, 1x1 projection, upsample + add, 3x3 smoothing
+\subsection{Focal loss}
+\begin{equation}
+\mathcal{L}_{FL} = -\alpha_t (1-p_t)^{\gamma}\log(p_t),\quad \gamma=2
+\end{equation}
+\section{Experimental Setup} % optimiser, epochs, batch size, AMP, GPU, seeds
+\section{Results}
+\subsection{Comparison with the baseline paper}   % table + same-test-set statement
+\subsection{Ablation study}                        % table A..E
+\subsection{Statistical analysis}                  % mean+-std, bootstrap CI, McNemar, paired t-test
+\subsection{Cross-dataset validation}              % table + discussion of domain shift
+\subsection{Explainability}                        % Grad-CAM figure
+\section{Discussion and Limitations} % pediatric-only training data, small test set, label differences
+\section{Conclusion}
+\bibliographystyle{IEEEtran}
+% \bibliography{refs}
+\end{document}

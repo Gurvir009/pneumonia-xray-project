@@ -1,0 +1,25 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Dataset images and external data
+data/raw/
+data/processed/*
+!data/processed/
+!data/processed/meta.csv
+data/external/
+
+# Model checkpoints and prediction files
+*.pt
+*.pth
+*.npz
+
+# Sensitive files and archives
+*.zip
+kaggle.json
