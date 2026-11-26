@@ -1,36 +1,598 @@
+
 \documentclass[conference]{IEEEtran}
-\usepackage{graphicx,booktabs,amsmath,amssymb,cite,hyperref}
+
+% -------------------- PACKAGES --------------------
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{balance}
+\usepackage{hyperref}
+
+% Remove coloured boxes around hyperlinks and references
+\hypersetup{hidelinks}
+
+% -------------------- TITLE --------------------
+\title{A Study of EfficientNet-Based Pneumonia Detection Using Attention, Multi-Scale Feature Fusion, and Focal Loss}
+
+% -------------------- AUTHORS --------------------
+\author{
+\IEEEauthorblockN{Gurvir Kumar}
+\IEEEauthorblockA{
+CSED\\
+Thapar Institute of Engineering and Technology\\
+Fatehgarh Sahib, Punjab, India\\
+gkumar\_me26@thapar.edu
+}
+\and
+\IEEEauthorblockN{Kumar Uttchrist Sinha}
+\IEEEauthorblockA{
+CSED\\
+Thapar Institute of Engineering and Technology\\
+Patna, Bihar, India\\
+ksinha\_me26@thapar.edu
+}
+\and
+\IEEEauthorblockN{Himanshu Singh}
+\IEEEauthorblockA{
+CSED\\
+Thapar Institute of Engineering and Technology\\
+Mathura, Uttar Pradesh, India\\
+hsingh1\_me26@thapar.edu
+}
+}
+
 \begin{document}
-\title{CBAM-Enhanced Multi-Scale Lightweight Network for Pneumonia Detection from Chest X-rays}
-\author{\IEEEauthorblockN{Your Name}\IEEEauthorblockA{Your Institute}}
+
 \maketitle
+
+% -------------------- ABSTRACT --------------------
 \begin{abstract}
-One paragraph: problem, method, main numbers (accuracy/F1/AUC with 95\% CI), cross-dataset result, parameters.
+Pneumonia is a respiratory infection that can be identified through abnormalities in chest X-ray images. Deep learning methods have shown potential for assisting with image-based classification, but their performance can be affected by class imbalance, model design, and differences between datasets. This study investigates an EfficientNet-B0-based approach for binary classification of chest X-ray images into normal and pneumonia categories. Rather than reproducing an existing architecture exactly, we implement and evaluate a series of model variants that introduce attention using the Convolutional Block Attention Module (CBAM), multi-scale feature fusion, class-weighted focal loss, and stronger data augmentation.
+
+The experiments use a fixed dataset split containing 4,182 training images, 1,050 validation images, and 624 test images. Five random seeds are used for each of the five model configurations. The best-performing configuration, which combines CBAM, multi-scale fusion, focal loss, and stronger augmentation, achieves a mean test accuracy of 93.59\% and an F1-score of 95.05\%. Its mean area under the receiver operating characteristic curve (AUC) is 98.53\%. Statistical analysis includes bootstrap confidence intervals, McNemar tests, and a paired comparison across seeds. We also evaluate the baseline and final configurations on an external Cohen chest X-ray dataset. The external results show a reduction in performance, highlighting the effect of dataset differences and the importance of cross-dataset evaluation. The findings demonstrate the value of examining individual design choices rather than relying only on a single final accuracy score.
 \end{abstract}
 
-\section{Introduction}      % motivation, gap in the baseline paper, contributions (3 bullets)
-\section{Related Work}      % baseline paper (cite it), CBAM, focal loss, lightweight CNNs
-\section{Dataset and Protocol} % Kermany: 5,863 images, splits, patient-level split, external datasets
+\begin{IEEEkeywords}
+Pneumonia detection, chest X-ray, EfficientNet-B0, CBAM, attention mechanism, multi-scale feature fusion, focal loss, medical image classification.
+\end{IEEEkeywords}
+
+% -------------------- 1. INTRODUCTION --------------------
+\section{Introduction}
+
+Pneumonia is an infection that affects the lungs and can cause symptoms such as cough, fever, and difficulty breathing. Chest X-ray imaging is commonly used as part of the clinical process for examining suspected cases. However, interpreting X-ray images requires medical expertise, and the visual differences between normal and abnormal images can sometimes be subtle.
+
+Deep learning has become an important area of research in medical image analysis. Convolutional neural networks (CNNs) can learn visual patterns directly from images and have been applied to tasks such as disease classification, image segmentation, and abnormality detection. In particular, transfer learning allows a model pretrained on a large image dataset to be adapted to a smaller medical image dataset.
+
+Despite promising results, pneumonia classification presents several challenges. The number of images in each class may be unequal, models can focus on irrelevant image regions, and performance measured on one dataset may not transfer well to another. A high accuracy on a single dataset does not necessarily indicate reliable performance on images collected under different conditions.
+
+This project studies these issues using EfficientNet-B0 as the backbone architecture. We examine the effect of adding attention, combining features from multiple network stages, changing the loss function, and applying stronger data augmentation. The experiments are organised as an ablation study so that the contribution of each modification can be examined.
+
+The implementation is inspired by research on multi-scale pneumonia detection, particularly the work of Saber \textit{et al.} \cite{saber2025}. However, our implementation uses a different architecture and experimental setup. It should therefore be understood as a paper-inspired study and not an exact reproduction of that work.
+
+The main contributions of this study are:
+
+\begin{itemize}
+    \item An EfficientNet-B0-based binary chest X-ray classification pipeline with optional attention and multi-scale feature fusion.
+    \item An ablation study involving five model configurations, each evaluated using five random seeds.
+    \item Statistical analysis using bootstrap confidence intervals, McNemar tests, and a paired comparison across random seeds.
+    \item External evaluation of the baseline and final configurations on the Cohen chest X-ray dataset to examine performance under dataset differences.
+\end{itemize}
+
+% -------------------- 2. RELATED WORK --------------------
+\section{Related Work}
+
+\subsection{Deep Learning for Chest X-ray Classification}
+
+CNN-based methods have been widely explored for detecting abnormalities in chest X-ray images. Kermany \textit{et al.} demonstrated the use of deep learning for medical image classification, including pneumonia detection from chest X-rays \cite{kermany2018}. Their work helped establish the potential of transfer learning and CNN-based classification in medical imaging.
+
+EfficientNet, introduced by Tan and Le \cite{efficientnet}, is a family of convolutional neural networks designed to balance model depth, width, and input resolution. EfficientNet-B0 provides a relatively compact architecture, making it suitable for experiments where computational resources are limited.
+
+\subsection{Attention Mechanisms}
+
+Attention mechanisms allow a network to emphasise informative features while reducing the influence of less useful information. The Convolutional Block Attention Module (CBAM), proposed by Woo \textit{et al.} \cite{cbam}, applies channel attention followed by spatial attention. This allows a network to learn which feature channels and spatial locations are more relevant to the task.
+
+In this project, CBAM is added to the EfficientNet-B0 feature representation in selected experimental configurations.
+
+\subsection{Multi-Scale Features and Focal Loss}
+
+Different network stages learn features at different levels of abstraction. Earlier stages generally capture lower-level visual patterns, while later stages learn more complex representations. Combining features from multiple stages can provide information at different scales.
+
+Class imbalance is another important issue in medical image classification. Focal loss, introduced by Lin \textit{et al.} \cite{focal}, reduces the contribution of well-classified examples and places greater emphasis on difficult examples. We investigate a class-weighted focal loss as an alternative to weighted cross-entropy.
+
+\subsection{Reference Research}
+
+The study by Saber \textit{et al.} proposes a multi-scale transformer-based approach for pneumonia detection \cite{saber2025}. Their method combines image segmentation and classification components with attention and transformer-based processing. Our project takes inspiration from the broader idea of combining attention and multi-scale information, but uses EfficientNet-B0, CBAM, and a different training pipeline. The results reported in the two studies are therefore not directly comparable.
+
+% -------------------- 3. DATASET --------------------
+\section{Dataset and Preprocessing}
+
+\subsection{Primary Dataset}
+
+The primary experiments use a chest X-ray dataset containing two classes: NORMAL and PNEUMONIA. Images are organised into training, validation, and test subsets. The fixed processed dataset contains 5,856 images in total.
+
+The distribution is shown in Table~\ref{tab:split}.
+
+\begin{table}[htbp]
+\centering
+\caption{Distribution of the Primary Dataset}
+\label{tab:split}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Split} & \textbf{NORMAL} & \textbf{PNEUMONIA} & \textbf{Total}\\
+\midrule
+Training & 1,084 & 3,098 & 4,182\\
+Validation & 265 & 785 & 1,050\\
+Test & 234 & 390 & 624\\
+\midrule
+Total & 1,583 & 4,273 & 5,856\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The dataset is imbalanced, with more pneumonia images than normal images. This imbalance is considered during training through class weighting and, in selected experiments, focal loss.
+
+The data preparation process uses filename-based grouping where possible. However, patient identifiers are not guaranteed to be available for every image. Consequently, the split should not be interpreted as a guaranteed patient-level separation.
+
+\subsection{Image Preprocessing}
+
+The original images are converted into grayscale PNG images with a resolution of $256 \times 256$. During model training and evaluation, images are resized to $224 \times 224$ and converted into three-channel inputs to match the expected input format of the pretrained EfficientNet-B0 model.
+
+Image values are normalised using the ImageNet mean and standard deviation. This is consistent with the use of ImageNet-pretrained weights.
+
+\subsection{External Dataset}
+
+To examine generalisation beyond the primary dataset, we also evaluate two configurations on an external dataset based on the Cohen chest X-ray image collection \cite{cohen2020}. After filtering and binary label mapping, the external evaluation set contains 524 images: 509 labelled as PNEUMONIA and 15 labelled as NORMAL.
+
+The external dataset has a substantial class imbalance. In particular, the small number of normal images means that specificity estimates can change considerably when only a few predictions change. The external evaluation is performed without fine-tuning on the external images.
+
+% -------------------- 4. METHODOLOGY --------------------
 \section{Proposed Method}
-\subsection{Backbone}       % EfficientNet-B0 / MobileNetV3, ImageNet pre-training
-\subsection{CBAM}
+
+\subsection{Overall Architecture}
+
+The proposed system uses EfficientNet-B0 as its feature extraction backbone. The backbone is initialised with pretrained ImageNet weights and adapted for binary classification.
+
+Depending on the experimental configuration, the network may include CBAM attention, multi-scale feature fusion, and a classification head trained using either weighted cross-entropy or class-weighted focal loss.
+
+The final layer produces two class scores corresponding to NORMAL and PNEUMONIA. A softmax operation converts these scores into class probabilities.
+
+The overall workflow of the proposed classification framework is illustrated in Fig.~\ref{fig:architecture}.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{model_architecture.png}
+\caption{Overview of the EfficientNet-B0-based pneumonia classification framework incorporating CBAM attention and multi-scale feature fusion. Data augmentation and focal loss are used during training.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{EfficientNet-B0 Backbone}
+
+EfficientNet-B0 extracts increasingly complex visual features through a sequence of convolutional blocks. Its pretrained weights provide an initial representation that can be fine-tuned for chest X-ray classification.
+
+The feature representation from the backbone is passed to the attention and classification components selected for a particular experiment.
+
+\subsection{Convolutional Block Attention Module}
+
+CBAM applies channel attention and spatial attention sequentially \cite{cbam}. Given an intermediate feature map $F$, channel attention first generates a channel-wise attention map:
+
 \begin{equation}
-F' = M_c(F)\otimes F,\qquad F'' = M_s(F')\otimes F'
+F_c = M_c(F) \otimes F,
 \end{equation}
-\subsection{Multi-scale fusion} % stride-16 and stride-32 features, 1x1 projection, upsample + add, 3x3 smoothing
-\subsection{Focal loss}
+
+where $M_c$ represents channel attention and $\otimes$ denotes element-wise multiplication.
+
+Spatial attention is then applied to the refined feature map:
+
 \begin{equation}
-\mathcal{L}_{FL} = -\alpha_t (1-p_t)^{\gamma}\log(p_t),\quad \gamma=2
+F_{cs} = M_s(F_c) \otimes F_c,
 \end{equation}
-\section{Experimental Setup} % optimiser, epochs, batch size, AMP, GPU, seeds
+
+where $M_s$ represents spatial attention.
+
+This process allows the model to adaptively emphasise useful feature channels and spatial regions. CBAM is included in configurations B, C, D, and E.
+
+\subsection{Multi-Scale Feature Fusion}
+
+The multi-scale configuration combines feature representations from different stages of EfficientNet-B0. The feature maps are projected and resized to compatible spatial dimensions before being combined.
+
+Let $F_1, F_2, \ldots, F_k$ represent selected feature maps from different stages. The fusion operation can be expressed as:
+
+\begin{equation}
+F_{\text{fused}} =
+\operatorname{Concat}
+\left(
+P_1(F_1), P_2(F_2), \ldots, P_k(F_k)
+\right),
+\end{equation}
+
+where $P_i$ represents the projection and resizing operation applied to the corresponding feature map.
+
+The fused representation is used by the classification head. This allows the classifier to use information from more than one feature scale. Multi-scale fusion is included in configurations C, D, and E.
+
+\subsection{Loss Functions}
+
+Two loss functions are evaluated in this project.
+
+\textbf{Weighted Cross-Entropy:}
+
+Weighted cross-entropy assigns different weights to the two classes to reduce the effect of class imbalance. It is expressed as:
+
+\begin{equation}
+L_{\text{WCE}} =
+-\sum_{c=1}^{C} w_c y_c \log(p_c),
+\end{equation}
+
+where $w_c$ is the weight assigned to class $c$, $y_c$ is the target indicator, and $p_c$ is the predicted probability.
+
+\textbf{Class-Weighted Focal Loss:}
+
+Focal loss reduces the contribution of examples that are already classified with high confidence. The class-weighted form used in this study is:
+
+\begin{equation}
+L_{\text{focal}} =
+-\alpha_t(1-p_t)^\gamma \log(p_t),
+\end{equation}
+
+where $p_t$ is the predicted probability of the correct class, $\alpha_t$ is the class-dependent weight, and $\gamma$ controls the focusing effect.
+
+The focal loss configuration is evaluated in D and E, while the earlier configurations use weighted cross-entropy.
+
+\subsection{Data Augmentation}
+
+Two augmentation settings are used.
+
+The basic augmentation setting includes random resized cropping with a scale range of 0.85--1.0 and an aspect ratio range of 0.95--1.05, together with random rotation up to $8^\circ$.
+
+The stronger augmentation setting uses a wider random resized crop range of 0.7--1.0 and an aspect ratio range of 0.9--1.1. It also includes rotation up to $12^\circ$, affine transformations, brightness and contrast changes, Gaussian blur, and random erasing.
+
+No horizontal flipping is used. Stronger augmentation is included only in configuration E.
+
+% -------------------- 5. EXPERIMENTAL SETUP --------------------
+\section{Experimental Setup}
+
+\subsection{Ablation Configurations}
+
+Five configurations are used to study the effect of the selected model components. Each configuration is trained using five random seeds: 0, 1, 2, 3, and 4.
+
+\begin{table*}[htbp]
+\centering
+\caption{Ablation Study Configurations}
+\label{tab:ablation}
+\begin{tabular}{clcccc}
+\toprule
+\textbf{ID} & \textbf{Configuration} & \textbf{CBAM} & \textbf{Fusion} & \textbf{Loss} & \textbf{Augmentation}\\
+\midrule
+A & Baseline & No & No & Weighted CE & Basic\\
+B & CBAM & Yes & No & Weighted CE & Basic\\
+C & CBAM + Fusion & Yes & Yes & Weighted CE & Basic\\
+D & CBAM + Fusion + Focal & Yes & Yes & Focal & Basic\\
+E & Full Configuration & Yes & Yes & Focal & Strong\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+This sequence allows us to examine the effect of introducing CBAM, multi-scale fusion, focal loss, and stronger augmentation. Since the components are added in stages, the results describe the effect of each modification within this particular sequence and should not be interpreted as a complete factorial experiment.
+
+\subsection{Training Settings}
+
+All five configurations use EfficientNet-B0. Training is performed for a maximum of 30 epochs with a batch size of 32.
+
+The optimiser is AdamW \cite{adamw} with a learning rate of $2 \times 10^{-4}$ and weight decay of $10^{-2}$. The classification head uses a learning-rate multiplier of 5. Dropout of 0.3 is applied in the classification head.
+
+A cosine learning-rate scheduler is used. Training also uses automatic mixed precision and gradient clipping. Early stopping uses a patience of five epochs and is based on validation AUC, with validation log loss used as a tie-break criterion.
+
+The experiments were run in Google Colab using an NVIDIA T4 GPU. Random seeds are set for Python, NumPy, PyTorch, and CUDA. However, deterministic execution is not enforced for all operations, so identical results are not guaranteed across different hardware or software environments.
+
+\subsection{Evaluation Metrics}
+
+The models are evaluated using accuracy, precision, recall, F1-score, specificity, and AUC.
+
+Accuracy measures the proportion of correct predictions:
+
+\begin{equation}
+\text{Accuracy} = \frac{TP+TN}{TP+TN+FP+FN}.
+\end{equation}
+
+Precision measures the proportion of predicted positive cases that are correct:
+
+\begin{equation}
+\text{Precision} = \frac{TP}{TP+FP}.
+\end{equation}
+
+Recall measures the proportion of actual positive cases correctly identified:
+
+\begin{equation}
+\text{Recall} = \frac{TP}{TP+FN}.
+\end{equation}
+
+The F1-score is the harmonic mean of precision and recall:
+
+\begin{equation}
+F1 = 2 \cdot
+\frac{\text{Precision}\cdot\text{Recall}}
+{\text{Precision}+\text{Recall}}.
+\end{equation}
+
+Specificity measures the proportion of normal cases correctly identified:
+
+\begin{equation}
+\text{Specificity} = \frac{TN}{TN+FP}.
+\end{equation}
+
+AUC measures the area under the receiver operating characteristic curve and summarises the model's ability to distinguish between the two classes across classification thresholds.
+
+% -------------------- 6. RESULTS --------------------
 \section{Results}
-\subsection{Comparison with the baseline paper}   % table + same-test-set statement
-\subsection{Ablation study}                        % table A..E
-\subsection{Statistical analysis}                  % mean+-std, bootstrap CI, McNemar, paired t-test
-\subsection{Cross-dataset validation}              % table + discussion of domain shift
-\subsection{Explainability}                        % Grad-CAM figure
-\section{Discussion and Limitations} % pediatric-only training data, small test set, label differences
+
+\subsection{Ablation Study Results}
+
+Table~\ref{tab:mainresults} presents the mean and standard deviation of the test metrics across five random seeds. The reported values are percentages.
+
+\begin{table*}[htbp]
+\centering
+\caption{Test Performance Across Five Random Seeds (Mean $\pm$ Standard Deviation, \%)}
+\label{tab:mainresults}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{Specificity} & \textbf{AUC}\\
+\midrule
+A: Baseline & $89.55 \pm 3.57$ & $86.36 \pm 4.25$ & $99.18 \pm 0.11$ & $92.28 \pm 2.42$ & $73.50 \pm 9.63$ & $96.91 \pm 1.08$\\
+B: CBAM & $91.25 \pm 0.82$ & $88.31 \pm 0.97$ & $99.13 \pm 0.29$ & $93.41 \pm 0.59$ & $78.12 \pm 2.04$ & $97.53 \pm 0.32$\\
+C: CBAM + Fusion & $89.23 \pm 2.80$ & $85.91 \pm 3.67$ & $99.23 \pm 0.60$ & $92.05 \pm 1.87$ & $72.56 \pm 8.36$ & $97.37 \pm 0.64$\\
+D: CBAM + Fusion + Focal & $89.97 \pm 2.76$ & $86.98 \pm 3.49$ & $98.92 \pm 0.46$ & $92.53 \pm 1.86$ & $75.04 \pm 7.92$ & $97.13 \pm 0.92$\\
+E: Full & $\mathbf{93.59 \pm 0.79}$ & $\mathbf{91.93 \pm 1.40}$ & $98.41 \pm 0.56$ & $\mathbf{95.05 \pm 0.56}$ & $\mathbf{85.56 \pm 2.78}$ & $\mathbf{98.53 \pm 0.27}$\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The ablation performance comparison is shown in Fig.~\ref{fig:ablation}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{ablation_comparison.png}
+\caption{Performance comparison of the five model configurations using accuracy, F1-score, and AUC. Values represent mean performance across five random seeds.}
+\label{fig:ablation}
+\end{figure}
+
+Configuration E achieves the highest mean accuracy, precision, F1-score, specificity, and AUC among the five configurations. Its mean accuracy is 93.59\%, compared with 89.55\% for the baseline. Its F1-score increases from 92.28\% to 95.05\%.
+
+The baseline has a slightly higher mean recall than the full configuration. This indicates that the full configuration's improvement in overall performance is not due to an increase in every metric. Instead, it achieves a more balanced result, particularly through higher precision and specificity.
+
+Configuration B also performs well, with a mean accuracy of 91.25\% and an AUC of 97.53\%. The results suggest that adding CBAM alone can improve the baseline in this experimental setup. The later configurations do not improve every metric at every stage, which is one reason the ablation results are important.
+
+\subsection{Confusion Matrix Analysis}
+
+The confusion matrix for the full configuration, calculated using averaged predicted probabilities across five random seeds, is presented in Fig.~\ref{fig:confusion}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\linewidth]{confusion_matrix_E_full.png}
+\caption{Confusion matrix of the E\_full configuration using five-seed averaged predictions on the primary test set.}
+\label{fig:confusion}
+\end{figure}
+
+The matrix shows the classification outcomes for the 624 images in the primary test set. It provides a class-wise view of correct and incorrect predictions, complementing the aggregate evaluation metrics.
+
+The confusion matrix is calculated from predictions obtained by averaging probabilities across the five seeds, whereas the reported performance table presents the mean of metrics calculated separately for each seed.
+
+\subsection{Model Size and Inference Latency}
+
+Table~\ref{tab:efficiency} summarises the parameter counts and inference latency of the configurations.
+
+\begin{table}[htbp]
+\centering
+\caption{Model Size and Inference Latency}
+\label{tab:efficiency}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Configuration} & \textbf{Parameters (M)} & \textbf{Latency (ms)}\\
+\midrule
+A: Baseline & 4.01 & 8.5\\
+B: CBAM & 4.22 & 10.2\\
+C: CBAM + Fusion & 4.54 & 10.1\\
+D: CBAM + Fusion + Focal & 4.54 & 10.9\\
+E: Full & 4.54 & 11.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The full configuration has 4.54 million parameters and an inference latency of 11.2 ms. The baseline has 4.01 million parameters and a latency of 8.5 ms. Thus, the improvements in classification performance are accompanied by a modest increase in model size and inference time.
+
+Latency was measured on the NVIDIA T4 GPU using batch size one, with 10 warm-up iterations followed by 50 timed iterations and CUDA synchronisation.
+
+% -------------------- 7. STATISTICAL ANALYSIS --------------------
+\section{Statistical Analysis}
+
+To examine the reliability of the reported results, we perform bootstrap confidence interval estimation and statistical comparisons between configurations.
+
+\subsection{Bootstrap Confidence Intervals}
+
+Bootstrap confidence intervals are estimated by resampling test images and calculating the evaluation metrics from the seed-averaged predictions. Table~\ref{tab:bootstrap} reports the resulting 95\% confidence intervals.
+
+\begin{table}[htbp]
+\centering
+\caption{Bootstrap 95\% Confidence Intervals (\%)}
+\label{tab:bootstrap}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{F1} & \textbf{AUC}\\
+\midrule
+A & [87.50, 91.60] & [90.60, 93.92] & [95.48, 98.05]\\
+B & [89.20, 93.30] & [91.78, 95.04] & [96.23, 98.55]\\
+C & [87.12, 91.41] & [90.32, 93.79] & [95.95, 98.50]\\
+D & [87.85, 92.02] & [90.85, 94.17] & [95.60, 98.37]\\
+E & [91.89, 95.29] & [93.68, 96.39] & [97.57, 99.27]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The full configuration has higher bootstrap confidence interval bounds for accuracy and F1 than the baseline. These intervals describe uncertainty from resampling the available test images. They do not represent variation across new hospitals or independent patient populations.
+
+\subsection{McNemar Test}
+
+McNemar tests are used to compare paired classification outcomes from the seed-averaged predictions of the full configuration against each of the other configurations. Holm correction is applied to account for multiple comparisons.
+
+All comparisons between E and configurations A--D remain statistically significant after Holm correction, with adjusted $p < 0.0001$.
+
+This result indicates that the pattern of classification errors differs between the full configuration and the other configurations on the evaluated test set. It should not be interpreted as proof of generalisation to all future datasets.
+
+\subsection{Paired Comparison Across Seeds}
+
+We also perform a paired $t$-test comparing the accuracy of the full configuration and the baseline across the five corresponding random seeds.
+
+The mean accuracy improvement is 4.04 percentage points. The test gives:
+
+\begin{equation}
+t = 2.621,\qquad p = 0.0587.
+\end{equation}
+
+At a significance level of 0.05, this result does not meet the conventional threshold for statistical significance. The number of seeds is small ($n=5$), which limits the statistical power of this comparison.
+
+The paired $t$-test and McNemar test examine different aspects of the results. The former compares accuracy across training seeds, while the latter compares paired classification outcomes using seed-averaged predictions.
+
+% -------------------- 8. CROSS DATASET --------------------
+\section{Cross-Dataset Evaluation}
+
+Evaluation on an external dataset provides an additional way to examine whether a model's performance transfers beyond the data used during training. We therefore evaluate the baseline and full configuration on the Cohen dataset without fine-tuning.
+
+\begin{table*}[htbp]
+\centering
+\caption{External Evaluation on the Cohen Dataset (Mean $\pm$ Standard Deviation, \%)}
+\label{tab:external}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Model} & \textbf{In-Domain Acc.} & \textbf{External Acc.} & \textbf{Drop} & \textbf{Recall} & \textbf{Specificity} & \textbf{F1} & \textbf{AUC}\\
+\midrule
+A: Baseline & $89.55$ & $73.59 \pm 4.58$ & $15.96$ & $73.71 \pm 5.13$ & $69.33 \pm 15.35$ & $84.35 \pm 3.24$ & $77.40 \pm 1.14$\\
+E: Full & $93.59$ & $71.03 \pm 4.74$ & $22.56$ & $70.69 \pm 5.10$ & $82.67 \pm 10.11$ & $82.50 \pm 3.31$ & $81.77 \pm 2.86$\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The full configuration achieves higher in-domain accuracy than the baseline, but its external accuracy is lower. Its external recall and F1-score are also lower than those of the baseline. However, it achieves higher external specificity and AUC.
+
+The external evaluation set contains 509 pneumonia images but only 15 normal images. As a result, specificity is particularly sensitive to individual predictions: a change in the classification of one normal image corresponds to approximately 6.67 percentage points.
+
+The confusion matrix for the E\_full configuration on the Cohen external dataset is shown in Fig.~\ref{fig:cohen_confusion}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\linewidth]{confusion_matrix_E_full_Cohen.png}
+\caption{Confusion matrix of the E\_full configuration on the Cohen external dataset using five-seed averaged predictions.}
+\label{fig:cohen_confusion}
+\end{figure}
+
+This confusion matrix is calculated using predictions obtained by averaging probabilities across the five seeds. Therefore, its accuracy may differ from the mean external accuracy reported in Table~\ref{tab:external}.
+
+These results show that the configuration performing best on the primary dataset does not necessarily perform best on a different dataset. Differences in image acquisition, image appearance, class distribution, and data composition may contribute to this performance change. The results also highlight the need for larger and more balanced external evaluation sets.
+
+% -------------------- 9. GRAD-CAM --------------------
+\section{Qualitative Visualisation}
+
+Grad-CAM is used to produce qualitative heatmaps that indicate which image regions contribute to the model's predictions. The method uses gradients flowing into a selected convolutional feature map to generate a coarse localisation map \cite{gradcam}.
+
+For this project, Grad-CAM visualisations are generated for the full configuration. These heatmaps are intended to support visual inspection of model behaviour. They do not establish that the model is focusing on clinically meaningful regions, and they should not be interpreted as explanations of a medical diagnosis.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{gradcam_E_full_seed0.png}
+\caption{Example Grad-CAM visualisation generated for the full configuration.}
+\label{fig:gradcam}
+\end{figure}
+
+% -------------------- 10. DISCUSSION --------------------
+\section{Discussion}
+
+The experiments show that the combination of attention, multi-scale feature fusion, focal loss, and stronger augmentation can improve the measured performance of EfficientNet-B0 on the primary test set. The full configuration achieves the best mean accuracy, F1-score, specificity, and AUC among the evaluated configurations.
+
+The ablation results also show that adding more components does not automatically improve every metric. For example, configuration C does not outperform configuration B in accuracy or F1-score. This suggests that the effect of a component depends on the other parts of the model and training setup.
+
+The high recall values across all configurations indicate that most pneumonia images in the primary test set are classified correctly. However, the baseline and intermediate configurations have lower specificity, meaning that a larger proportion of normal images are incorrectly classified as pneumonia. The higher specificity of the full configuration produces a more balanced result.
+
+The external evaluation provides an important qualification to the in-domain results. Although the full configuration performs best on the primary dataset, it does not achieve the highest external accuracy or recall. This difference suggests that the learned decision patterns may be sensitive to dataset characteristics.
+
+The comparison with the reference work by Saber \textit{et al.} is conceptual rather than numerical. Their architecture and experimental protocol differ from ours, so their reported results cannot be treated as a direct benchmark for our implementation.
+
+% -------------------- 11. LIMITATIONS --------------------
+\section{Limitations}
+
+This study has several limitations.
+
+First, the primary experiments use a single fixed dataset split. Although five random seeds are used for each configuration, this does not replace evaluation across multiple independent dataset splits or hospitals.
+
+Second, filename-based grouping is used where possible, but patient-level identifiers are not guaranteed for all images. Therefore, complete patient-level separation cannot be confirmed.
+
+Third, test-set predictions were inspected during project development. The test set should not be described as an untouched holdout that was accessed only once. This should be considered when interpreting the reported results.
+
+Fourth, the external Cohen evaluation set contains only 15 normal images. Its specificity estimates are consequently unstable, and the external results should be interpreted with caution.
+
+Finally, Grad-CAM provides qualitative visual information rather than clinical validation. The system is an experimental image-classification project and is not intended to replace professional medical interpretation or provide a clinical diagnosis.
+
+% -------------------- 12. CONCLUSION --------------------
 \section{Conclusion}
-\bibliographystyle{IEEEtran}
-% \bibliography{refs}
+
+This study investigated an EfficientNet-B0-based approach for binary pneumonia classification from chest X-ray images. Five configurations were evaluated to examine the effects of CBAM attention, multi-scale feature fusion, class-weighted focal loss, and stronger data augmentation.
+
+Across five random seeds, the full configuration achieved a mean test accuracy of 93.59\%, an F1-score of 95.05\%, and an AUC of 98.53\%. It also achieved the highest specificity among the evaluated configurations. Statistical analysis provided additional comparisons between the configurations, while the paired comparison across seeds did not reach the conventional 0.05 significance threshold.
+
+External evaluation on the Cohen dataset showed a reduction in performance and demonstrated that the best in-domain configuration was not necessarily the best in external accuracy or recall. This highlights the importance of evaluating medical image models across different data sources.
+
+Overall, the project demonstrates how attention, multi-scale feature representations, loss functions, and data augmentation can be investigated through controlled experiments. Future work could include larger external datasets, more reliable patient-level separation, additional independent test sets, and further examination of model behaviour under domain shift.
+
+% -------------------- REFERENCES --------------------
+\begin{thebibliography}{00}
+
+\bibitem{saber2025}
+A. Saber, A. Fateh, P. Parhami, A. Siahkarzadeh, M. Fateh, and S. Ferdowsi,
+``Efficient and Accurate Pneumonia Detection Using a Novel Multi-Scale Transformer Approach,''
+\textit{Sensors}, vol. 25, no. 23, Art. no. 7233, 2025,
+doi: 10.3390/s25237233.
+
+\bibitem{kermany2018}
+D. S. Kermany \textit{et al.},
+``Identifying Medical Diagnoses and Treatable Diseases by Image-Based Deep Learning,''
+\textit{Cell}, vol. 172, no. 5, pp. 1122--1131.e9, 2018.
+
+\bibitem{efficientnet}
+M. Tan and Q. V. Le,
+``EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks,''
+in \textit{Proc. International Conference on Machine Learning (ICML)}, 2019,
+pp. 6105--6114.
+
+\bibitem{cbam}
+S. Woo, J. Park, J.-Y. Lee, and I. S. Kweon,
+``CBAM: Convolutional Block Attention Module,''
+in \textit{Proc. European Conference on Computer Vision (ECCV)}, 2018,
+pp. 3--19.
+
+\bibitem{focal}
+T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar,
+``Focal Loss for Dense Object Detection,''
+in \textit{Proc. IEEE International Conference on Computer Vision (ICCV)}, 2017,
+pp. 2980--2988.
+
+\bibitem{cohen2020}
+J. P. Cohen, P. Morrison, and L. Dao,
+``COVID-19 Image Data Collection,''
+arXiv:2003.11597, 2020.
+
+\bibitem{gradcam}
+R. R. Selvaraju, M. Cogswell, A. Das, A. Vedantam, D. Parikh, and D. Batra,
+``Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization,''
+in \textit{Proc. IEEE International Conference on Computer Vision (ICCV)}, 2017,
+pp. 618--626.
+
+\bibitem{adamw}
+I. Loshchilov and F. Hutter,
+``Decoupled Weight Decay Regularization,''
+in \textit{Proc. International Conference on Learning Representations (ICLR)}, 2019.
+
+\end{thebibliography}
+
+\balance
 \end{document}
